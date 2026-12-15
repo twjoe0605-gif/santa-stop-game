@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>산타가 뒤돌면 멈춰!</title>
+<meta name="claude:search" content="크리스마스 테마의 한국어 웹게임으로, 버튼을 누르고 있는 동안 진저브레드 쿠키가 앞으로 가고 산타가 뒤돌아볼 때 움직이면 걸린다. '메리 크리스마스' 구호가 다 나오면 산타가 돌아보는 술래잡기 방식이며 45초 안에 결승선에 닿아야 한다. 밤하늘 눈밭에 산타와 쿠키 캐릭터가 그려진 반응 게임, 무궁화꽃이 피었습니다 놀이와 비슷하다.">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--sky:light-dark(#1d2b5c,#0c1430);--snow:light-dark(#f4f8ff,#cfd9ee);--card:light-dark(#fffaf2,#1b2140);--ink:light-dark(#1b1b2e,#eef2ff);--red:#d62e2e;--green:#1f8a4c;--gold:#f2b632}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--sky);color:var(--ink);font:16px/1.5 "Gowun Dodum",system-ui,sans-serif;overflow-x:clip;min-height:100vh;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+background-image:radial-gradient(circle at 12% 18%,#fff6 2px,transparent 3px),radial-gradient(circle at 68% 42%,#fff5 2px,transparent 3px),radial-gradient(circle at 38% 75%,#fff4 1.5px,transparent 2.5px);background-size:120px 120px,170px 170px,90px 90px}
+h1,h2{font-family:Jua,sans-serif;font-weight:400}
+header{color:#fff;text-align:center;padding:16px 16px 0}
+header h1{font-size:clamp(32px,8vw,50px);line-height:1.05;margin:0}
+header p{margin:4px 0 0;opacity:.85}
+main{max-width:860px;margin:0 auto;padding:10px 16px 24px}
+.hud{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:8px 0}
+.hud div{background:#fff2;color:#fff;border-radius:999px;padding:6px 16px;font:20px Jua,sans-serif}
+.chant{text-align:center;font:clamp(26px,6vw,40px) Jua,sans-serif;color:#fff;min-height:1.3em;letter-spacing:.04em}
+.chant b{color:var(--gold);font-weight:400}
+.chant.look{color:var(--red);text-shadow:0 0 12px #fff8}
+.field{position:relative;background:var(--snow);border-radius:22px;overflow:hidden;box-shadow:0 10px 0 #0004}
+.field svg{display:block;width:100%;height:auto}
+.btn{display:block;width:100%;min-height:76px;border:0;border-radius:18px;font:28px Jua,sans-serif;cursor:pointer;color:#fff;background:var(--green);box-shadow:0 7px 0 #0005;margin-top:16px;touch-action:none}
+.btn.on{transform:translateY(5px);box-shadow:0 2px 0 #0005;background:#17703d}
+.btn:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.hint{color:#fffc;text-align:center;font-size:14px;margin-top:10px}
+.overlay{position:fixed;inset:0;background:#000b;display:grid;place-items:center;padding:16px;z-index:5}
+.overlay[hidden]{display:none}
+.modal{background:var(--card);border-radius:22px;max-width:440px;width:100%;padding:22px;text-align:center}
+.modal h2{font-size:32px;margin:0 0 6px;line-height:1.1}
+.modal ul{text-align:start;padding-inline-start:20px;margin:10px 0}
+.modal .btn{min-height:56px;font-size:24px}
+.big{font:52px Jua,sans-serif;line-height:1;color:var(--red)}
+footer{color:#fffa;text-align:center;font-size:13px;padding-bottom:20px}
+#flash{position:absolute;inset:0;background:#d62e2e;opacity:0;pointer-events:none;transition:opacity .25s}
+#flash.on{opacity:.45}
+</style>
+</head>
+<body>
+<header><h1>산타가 뒤돌면 멈춰!</h1><p>누르고 있으면 전진, 산타가 돌아보면 손을 떼세요</p></header>
+<main>
+  <div class="hud"><div id="time">⏱ 45</div><div id="lives">❤️❤️❤️</div><div id="dist">0%</div></div>
+  <div class="chant" id="chant">&nbsp;</div>
+  <div class="field">
+    <svg viewBox="0 0 800 300" aria-label="눈밭 경주로">
+      <rect width="800" height="300" fill="var(--snow)"/>
+      <path d="M0 210 Q200 190 400 205 T800 200 V300 H0z" fill="#e2eaf7"/>
+      <g fill="#1f8a4c"><path d="M70 120l26 50H44z"/><path d="M70 95l22 40H48z"/><path d="M120 140l20 40h-40z"/></g>
+      <rect x="66" y="170" width="8" height="12" fill="#7a5a44"/>
+      <line x1="80" x2="660" y1="236" y2="236" stroke="#b8c6de" stroke-width="3" stroke-dasharray="10 10"/>
+      <g id="finish"><rect x="660" y="150" width="12" height="110" fill="#d62e2e"/><rect x="660" y="150" width="12" height="110" fill="url(#cane)"/></g>
+      <defs><pattern id="cane" width="12" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><rect width="12" height="12" fill="#fff"/></pattern></defs>
+      <!-- Santa -->
+      <g id="santa" transform="translate(705 92)">
+        <g id="back">
+          <ellipse cx="40" cy="110" rx="40" ry="52" fill="#d62e2e"/>
+          <rect x="2" y="104" width="76" height="12" fill="#2a1a12"/>
+          <circle cx="40" cy="44" r="30" fill="#f6dcc6"/>
+          <path d="M10 44a30 30 0 0 0 60 0c0 30-20 44-30 44S10 74 10 44z" fill="#fff"/>
+          <path d="M12 34c4-30 52-30 56 0z" fill="#d62e2e"/><rect x="8" y="30" width="64" height="10" rx="5" fill="#fff"/>
+          <circle cx="40" cy="4" r="7" fill="#fff"/>
+          <rect x="18" y="80" width="44" height="52" rx="10" fill="#7a5a44" opacity=".9"/>
+          <text x="40" y="112" text-anchor="middle" font-family="Jua" font-size="12" fill="#fff">선물</text>
+        </g>
+        <g id="front" style="display:none">
+          <ellipse cx="40" cy="110" rx="40" ry="52" fill="#d62e2e"/>
+          <rect x="2" y="104" width="76" height="12" fill="#2a1a12"/><rect x="33" y="102" width="14" height="16" fill="#f2b632"/>
+          <circle cx="40" cy="44" r="30" fill="#f6dcc6"/>
+          <path d="M12 50c0 34 18 44 28 44s28-10 28-44c-8 8-48 8-56 0z" fill="#fff"/>
+          <circle cx="30" cy="40" r="4" fill="#222"/><circle cx="50" cy="40" r="4" fill="#222"/>
+          <path d="M24 30l12 4M56 30l-12 4" stroke="#222" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="40" cy="50" r="5" fill="#e88"/>
+          <path d="M12 34c4-30 52-30 56 0z" fill="#d62e2e"/><rect x="8" y="30" width="64" height="10" rx="5" fill="#fff"/>
+          <circle cx="40" cy="4" r="7" fill="#fff"/>
+        </g>
+      </g>
+      <!-- Gingerbread player -->
+      <g id="me" transform="translate(80 170)">
+        <g id="body">
+          <circle cx="0" cy="-8" r="16" fill="#b8733c"/>
+          <path d="M-12 6h24l10 18-8 4-6-10v14l6 22h-9l-7-18-7 18h-9l6-22V18l-6 10-8-4z" fill="#b8733c"/>
+          <circle cx="-5" cy="-11" r="2.2" fill="#fff"/><circle cx="5" cy="-11" r="2.2" fill="#fff"/>
+          <path d="M-6 -3q6 5 12 0" stroke="#fff" stroke-width="2" fill="none"/>
+          <circle cx="0" cy="14" r="2.4" fill="#d62e2e"/><circle cx="0" cy="24" r="2.4" fill="#1f8a4c"/>
+        </g>
+      </g>
+    </svg>
+    <div id="flash"></div>
+  </div>
+  <button class="btn" id="hold">꾹 누르고 있으면 전진 ▶</button>
+  <p class="hint">PC에서는 스페이스바를 누르고 있어도 돼요.</p>
+</main>
+<footer>대전생활과학고 · 크리스마스 캔바 실습</footer>
+
+<div class="overlay" id="start"><div class="modal">
+  <h2>산타가 뒤돌면 멈춰!</h2>
+  <ul>
+    <li>버튼을 <b>누르고 있으면</b> 쿠키가 앞으로 가요.</li>
+    <li>"메리 크리스마스" 구호가 끝나면 산타가 뒤돌아봐요.</li>
+    <li>산타가 보고 있을 때 움직이면 걸려요. 목숨 3개, 걸리면 뒤로 밀려나요.</li>
+    <li>45초 안에 사탕 지팡이 결승선에 닿으면 성공!</li>
+  </ul>
+  <button class="btn" id="go">게임 시작</button>
+</div></div>
+
+<div class="overlay" id="end" hidden><div class="modal">
+  <h2 id="etitle">성공!</h2>
+  <div class="big" id="emsg"></div>
+  <p id="esub"></p>
+  <button class="btn" id="again">다시 하기</button>
+</div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const START=80,GOAL=650,SPEED=95;
+const WORD='메리크리스마스';
+let x,lives,time,holding=false,state='idle',chantI,chantT,lookT,graceT,raf,last,tick,caughtLock=false;
+
+function setLook(on){$('front').style.display=on?'':'none';$('back').style.display=on?'none':''}
+function hud(){
+  $('lives').textContent='❤️'.repeat(lives)+'🤍'.repeat(3-lives);
+  $('dist').textContent=Math.round((x-START)/(GOAL-START)*100)+'%';
+  $('me').setAttribute('transform',`translate(${x} 170)`);
+}
+function chant(){
+  state='chant';setLook(false);chantI=0;$('chant').classList.remove('look');
+  const step=()=>{
+    if(state!=='chant')return;
+    chantI++;
+    $('chant').innerHTML='<b>'+WORD.slice(0,chantI)+'</b>'+WORD.slice(chantI).replace(/./g,'·');
+    if(chantI>=WORD.length){chantT=setTimeout(turn,120);return}
+    chantT=setTimeout(step,90+Math.random()*260);
+  };
+  chantT=setTimeout(step,300);
+}
+function turn(){
+  state='grace';setLook(true);
+  $('chant').textContent='🎅 돌아봤다!';$('chant').classList.add('look');
+  graceT=setTimeout(()=>{state='look';if(holding)caught()},180);
+  lookT=setTimeout(chant,1300+Math.random()*1500);
+}
+function caught(){
+  if(caughtLock)return;caughtLock=true;
+  lives--;x=Math.max(START,x-120);hud();
+  $('flash').classList.add('on');setTimeout(()=>$('flash').classList.remove('on'),300);
+  $('chant').textContent='걸렸다! 뒤로 밀려남 💥';
+  setTimeout(()=>caughtLock=false,600);
+  if(lives<=0)end(false);
+}
+function loop(t){
+  const dt=last?Math.min(.05,(t-last)/1000):0;last=t;
+  if(holding&&state!=='over'){
+    if(state==='look')caught();
+    else{x+=SPEED*dt;if(x>=GOAL){x=GOAL;hud();return end(true)}}
+    $('body').setAttribute('transform',`rotate(${Math.sin(t/60)*8})`);
+  }
+  if(state==='over')return;
+  hud();raf=requestAnimationFrame(loop);
+}
+function start(){
+  x=START;lives=3;time=45;holding=false;last=0;caughtLock=false;
+  $('start').hidden=true;$('end').hidden=true;hud();$('time').textContent='⏱ 45';
+  clearAll();chant();raf=requestAnimationFrame(loop);
+  tick=setInterval(()=>{time--;$('time').textContent='⏱ '+time;if(time<=0)end(false)},1000);
+}
+function clearAll(){clearTimeout(chantT);clearTimeout(lookT);clearTimeout(graceT);clearInterval(tick);cancelAnimationFrame(raf)}
+function end(win){
+  if(state==='over')return;state='over';clearAll();holding=false;$('hold').classList.remove('on');
+  $('etitle').textContent=win?'🎄 성공!':'⛄ 실패!';
+  $('emsg').textContent=win?`${45-time}초 만에 도착`:(lives<=0?'목숨을 다 썼어요':'시간 초과');
+  $('esub').textContent=win?`남은 목숨 ${lives}개 — 산타에게 선물을 받았어요! 🎁`:'숨 고르고 다시 도전!';
+  $('end').hidden=false;
+}
+function press(v){if(state==='over'||state==='idle')return;holding=v;$('hold').classList.toggle('on',v);if(v&&state==='look')caught()}
+const h=$('hold');
+h.addEventListener('pointerdown',e=>{e.preventDefault();h.setPointerCapture(e.pointerId);press(true)});
+['pointerup','pointercancel','lostpointercapture'].forEach(n=>h.addEventListener(n,()=>press(false)));
+h.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)press(true)}});
+document.addEventListener('keyup',e=>{if(e.code==='Space')press(false)});
+$('go').onclick=()=>{state='chant';start()};$('again').onclick=()=>{state='chant';start()};
+x=START;lives=3;hud();
+}
+</script>
+</body>
+</html>
