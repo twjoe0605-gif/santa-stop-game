@@ -18,7 +18,8 @@ header h1{font-size:clamp(32px,8vw,50px);line-height:1.05;margin:0}
 header p{margin:4px 0 0;opacity:.85}
 main{max-width:860px;margin:0 auto;padding:10px 16px 24px}
 .hud{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:8px 0}
-.hud div{background:#fff2;color:#fff;border-radius:999px;padding:6px 16px;font:20px Jua,sans-serif}
+.hud div,.hud button{background:#fff2;color:#fff;border-radius:999px;padding:6px 16px;font:20px Jua,sans-serif;border:0}
+.hud button{cursor:pointer;min-width:52px}
 .chant{text-align:center;font:clamp(26px,6vw,40px) Jua,sans-serif;color:#fff;min-height:1.3em;letter-spacing:.04em}
 .chant b{color:var(--gold);font-weight:400}
 .chant.look{color:var(--red);text-shadow:0 0 12px #fff8}
@@ -43,7 +44,7 @@ footer{color:#fffa;text-align:center;font-size:13px;padding-bottom:20px}
 <body>
 <header><h1>산타가 뒤돌면 멈춰!</h1><p>누르고 있으면 전진, 산타가 돌아보면 손을 떼세요</p></header>
 <main>
-  <div class="hud"><div id="time">⏱ 45</div><div id="lives">❤️❤️❤️</div><div id="dist">0%</div></div>
+  <div class="hud"><div id="time">⏱ 45</div><div id="lives">❤️❤️❤️</div><div id="dist">0%</div><button id="mute" aria-label="소리 끄기">🔊</button></div>
   <div class="chant" id="chant">&nbsp;</div>
   <div class="field">
     <svg viewBox="0 0 800 300" aria-label="눈밭 경주로">
@@ -121,6 +122,64 @@ const START=80,GOAL=650,SPEED=95;
 const WORD='메리크리스마스';
 let x,lives,time,holding=false,state='idle',chantI,chantT,lookT,graceT,raf,last,tick,caughtLock=false;
 
+// ── 사운드: 리코더 느낌의 자작 BGM (Web Audio로 직접 연주, 음원 파일 없음) ──
+const Snd=(()=>{
+  let ac,master,music,on=true,playing=false,pos=0,nextT=0,timer;
+  const BEAT=60/150;
+  const f=n=>440*Math.pow(2,(n-69)/12);
+  // [미디 음, 박자] — D단조 3/4박 자작 선율
+  const MEL=[[69,1],[74,1],[74,1],[76,1],[77,1],[76,1],[74,1],[72,1],[69,1],[70,2],[69,1],
+             [67,1],[70,1],[74,1],[72,1],[69,1],[65,1],[67,1],[69,1],[64,1],[62,3]];
+  const BASS=[50,50,46,45,43,41,45,50]; // 마디별 베이스
+  let beatAcc=0;
+  function init(){
+    if(ac)return;ac=new (window.AudioContext||window.webkitAudioContext)();
+    master=ac.createGain();master.gain.value=on?1:0;master.connect(ac.destination);
+    music=ac.createGain();music.gain.value=0;music.connect(master);
+  }
+  function tone(freq,t,dur,{type='triangle',vol=.18,dest=music,vib=0}={}){
+    const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=freq;
+    if(vib){const l=ac.createOscillator(),lg=ac.createGain();l.frequency.value=5.5;lg.gain.value=vib;l.connect(lg).connect(o.frequency);l.start(t);l.stop(t+dur+.05)}
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.03);
+    g.gain.setValueAtTime(vol,t+dur*.75);g.gain.linearRampToValueAtTime(0,t+dur);
+    o.connect(g).connect(dest);o.start(t);o.stop(t+dur+.02);
+  }
+  function tick(t){
+    const len=.03,b=ac.createBuffer(1,ac.sampleRate*len,ac.sampleRate),d=b.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);
+    const s=ac.createBufferSource(),g=ac.createGain(),hp=ac.createBiquadFilter();
+    hp.type='highpass';hp.frequency.value=5000;g.gain.value=.12;s.buffer=b;s.connect(hp).connect(g).connect(music);s.start(t);
+  }
+  function schedule(){
+    while(nextT<ac.currentTime+.15){
+      const [n,beats]=MEL[pos];const d=beats*BEAT;
+      tone(f(n),nextT,d*.92,{vol:.16,vib:4});tone(f(n+12),nextT,d*.92,{type:'sine',vol:.04});
+      for(let k=0;k<beats;k++){
+        const bt=nextT+k*BEAT,bar=Math.floor((beatAcc+k)/3)%8;
+        if((beatAcc+k)%3===0)tone(f(BASS[bar]),bt,BEAT*.9,{type:'sine',vol:.22});
+        else tick(bt);
+      }
+      beatAcc+=beats;nextT+=d;pos=(pos+1)%MEL.length;if(pos===0)beatAcc=0;
+    }
+  }
+  return{
+    unlock(){init();ac.resume()},
+    play(){if(!ac||playing)return;playing=true;nextT=ac.currentTime+.05;
+      music.gain.cancelScheduledValues(ac.currentTime);music.gain.setTargetAtTime(1,ac.currentTime,.03);
+      schedule();timer=setInterval(schedule,40)},
+    stop(){if(!ac||!playing)return;playing=false;clearInterval(timer);
+      music.gain.cancelScheduledValues(ac.currentTime);music.gain.setTargetAtTime(0,ac.currentTime,.015)},
+    reset(){pos=0;beatAcc=0},
+    look(){if(!ac)return;const t=ac.currentTime;tone(f(38),t,.35,{type:'square',vol:.12,dest:master});tone(f(45),t,.35,{type:'square',vol:.08,dest:master})},
+    caught(){if(!ac)return;const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type='sawtooth';
+      o.frequency.setValueAtTime(300,t);o.frequency.exponentialRampToValueAtTime(70,t+.45);
+      g.gain.setValueAtTime(.2,t);g.gain.linearRampToValueAtTime(0,t+.5);o.connect(g).connect(master);o.start(t);o.stop(t+.5)},
+    win(){if(!ac)return;const t=ac.currentTime;[74,78,81,86].forEach((n,i)=>tone(f(n),t+i*.13,.3,{vol:.2,dest:master}));tone(f(86),t+.52,.6,{type:'sine',vol:.15,dest:master})},
+    lose(){if(!ac)return;const t=ac.currentTime;[69,68,67,62].forEach((n,i)=>tone(f(n),t+i*.22,.3,{vol:.18,dest:master}))},
+    toggle(){on=!on;if(master)master.gain.setTargetAtTime(on?1:0,ac.currentTime,.02);return on}
+  };
+})();
+
 function setLook(on){$('front').style.display=on?'':'none';$('back').style.display=on?'none':''}
 function hud(){
   $('lives').textContent='❤️'.repeat(lives)+'🤍'.repeat(3-lives);
@@ -128,7 +187,7 @@ function hud(){
   $('me').setAttribute('transform',`translate(${x} 170)`);
 }
 function chant(){
-  state='chant';setLook(false);chantI=0;$('chant').classList.remove('look');
+  state='chant';setLook(false);chantI=0;$('chant').classList.remove('look');Snd.play();
   const step=()=>{
     if(state!=='chant')return;
     chantI++;
@@ -139,14 +198,14 @@ function chant(){
   chantT=setTimeout(step,300);
 }
 function turn(){
-  state='grace';setLook(true);
+  state='grace';setLook(true);Snd.stop();Snd.look();
   $('chant').textContent='🎅 돌아봤다!';$('chant').classList.add('look');
   graceT=setTimeout(()=>{state='look';if(holding)caught()},180);
   lookT=setTimeout(chant,1300+Math.random()*1500);
 }
 function caught(){
   if(caughtLock)return;caughtLock=true;
-  lives--;x=Math.max(START,x-120);hud();
+  lives--;x=Math.max(START,x-120);hud();Snd.caught();
   $('flash').classList.add('on');setTimeout(()=>$('flash').classList.remove('on'),300);
   $('chant').textContent='걸렸다! 뒤로 밀려남 💥';
   setTimeout(()=>caughtLock=false,600);
@@ -171,6 +230,7 @@ function start(){
 function clearAll(){clearTimeout(chantT);clearTimeout(lookT);clearTimeout(graceT);clearInterval(tick);cancelAnimationFrame(raf)}
 function end(win){
   if(state==='over')return;state='over';clearAll();holding=false;$('hold').classList.remove('on');
+  Snd.stop();win?Snd.win():Snd.lose();
   $('etitle').textContent=win?'🎄 성공!':'⛄ 실패!';
   $('emsg').textContent=win?`${45-time}초 만에 도착`:(lives<=0?'목숨을 다 썼어요':'시간 초과');
   $('esub').textContent=win?`남은 목숨 ${lives}개 — 산타에게 선물을 받았어요! 🎁`:'숨 고르고 다시 도전!';
@@ -183,7 +243,8 @@ h.addEventListener('pointerdown',e=>{e.preventDefault();h.setPointerCapture(e.po
 h.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)press(true)}});
 document.addEventListener('keyup',e=>{if(e.code==='Space')press(false)});
-$('go').onclick=()=>{state='chant';start()};$('again').onclick=()=>{state='chant';start()};
+$('go').onclick=$('again').onclick=()=>{Snd.unlock();Snd.reset();state='chant';start()};
+$('mute').onclick=e=>{const on=Snd.toggle();e.currentTarget.textContent=on?'🔊':'🔇';e.currentTarget.setAttribute('aria-label',on?'소리 끄기':'소리 켜기')};
 x=START;lives=3;hud();
 }
 </script>
